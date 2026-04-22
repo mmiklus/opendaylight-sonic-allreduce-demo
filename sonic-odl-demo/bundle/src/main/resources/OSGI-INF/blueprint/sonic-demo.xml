@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  sonic-demo.xml – Blueprint container wiring for the SONiC ODL gNMI Demo bundle.
+
+  Dependency graph:
+    OSGi HttpService (external)
+          │
+          ▼
+    HttpServiceRegistrar
+          │ uses
+          ▼
+    DashboardServlet ──────────────── TelemetryCache
+          │                                 ▲
+          │                                 │ updates
+          │                      TelemetryCollector
+          │                           │
+          │                     SonicGnmiClient ──gRPC──► SONiC sim :9339
+          │
+          └─ also references TelemetryCollector (for status / trigger)
+
+  All configuration parameters below can be overridden by placing a file:
+    $KARAF_HOME/etc/org.opendaylight.demo.sonic.cfg
+  with key=value entries matching the property names.
+-->
+<blueprint xmlns="http://www.osgi.org/xmlns/blueprint/v1.0.0"
+           xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+           xsi:schemaLocation="http://www.osgi.org/xmlns/blueprint/v1.0.0
+               https://www.osgi.org/xmlns/blueprint/v1.0.0/blueprint.xsd"
+           default-activation="lazy">
+
+  <!--
+       NOTE: pax-web 8.x (Karaf 4.4 / ODL 0.21+) dropped the legacy
+       HttpService context-path registration in favour of the OSGi HTTP
+       Whiteboard spec.  The servlet is exported as an OSGi service below
+       (section 5) with the whiteboard pattern property instead.
+  -->
+
+  <!-- ═══════════════════════════════════════════════════════════════════════
+       2. TelemetryCache
+          Thread-safe store for the latest FabricSnapshot + rolling history.
+       ═══════════════════════════════════════════════════════════════════════ -->
+  <bean id="telemetryCache"
+        class="org.opendaylight.demo.sonic.telemetry.TelemetryCache">
+    <!-- Keep 120 snapshots = 60 seconds of history at 500ms interval -->
+    <argument value="120"/>
+  </bean>
+
+  <!-- ═══════════════════════════════════════════════════════════════════════
+       3. TelemetryCollector
+          Owns the gNMI gRPC channel + Subscribe loop.
+          start() / stop() are the Blueprint lifecycle hooks.
+
+          Override gnmiHost / gnmiPort if the SONiC simulator runs elsewhere.
+       ═══════════════════════════════════════════════════════════════════════ -->
+  <bean id="telemetryCollector"
+        class="org.opendaylight.demo.sonic.telemetry.TelemetryCollector"
+        init-method="start"
+        destroy-method="stop">
+    <argument ref="telemetryCache"/>
+
+    <!-- gNMI simulator address — change to remote host if not running locally -->
+    <property name="gnmiHost"         value="localhost"/>
+    <property name="gnmiPort"         value="9339"/>
+
+    <!-- gNMI SAMPLE interval in milliseconds (500ms = 2 samples/sec) -->
+    <property name="sampleIntervalMs" value="500"/>
+
+    <!-- Delay before reconnect attempt after stream error (ms) -->
+    <property name="reconnectDelayMs" value="3000"/>
+  </bean>
+
+  <!-- ═══════════════════════════════════════════════════════════════════════
+       4. DashboardServlet
+          Serves /sonic-demo/ (HTML) and /sonic-demo/api/* (REST).
+       ═══════════════════════════════════════════════════════════════════════ -->
+  <bean id="dashboardServlet"
+        class="org.opendaylight.demo.sonic.web.DashboardServlet">
+    <argument ref="telemetryCache"/>
+    <argument ref="telemetryCollector"/>
+  </bean>
+
+  <!-- ═══════════════════════════════════════════════════════════════════════
+       5. Register DashboardServlet via OSGi HTTP Whiteboard (pax-web 8.x)
+          The whiteboard pattern "/sonic-demo/*" causes pax-web to dispatch
+          all requests under /sonic-demo/ to this servlet.
+          getPathInfo() inside the servlet returns the sub-path (e.g. /api/snapshot).
+       ═══════════════════════════════════════════════════════════════════════ -->
+  <service ref="dashboardServlet" interface="javax.servlet.Servlet"
+           depends-on="telemetryCollector">
+    <service-properties>
+      <entry key="osgi.http.whiteboard.servlet.pattern" value="/sonic-demo/*"/>
+      <entry key="osgi.http.whiteboard.servlet.name"    value="sonic-demo-dashboard"/>
+    </service-properties>
+  </service>
+
+  <!-- ═══════════════════════════════════════════════════════════════════════
+       6. Export TelemetryCache as an OSGi service
+          Other bundles (e.g. a future RESTCONF northbound adapter) can
+          import this service by interface name.
+       ═══════════════════════════════════════════════════════════════════════ -->
+  <service ref="telemetryCache"
+           interface="org.opendaylight.demo.sonic.telemetry.TelemetryCache"/>
+
+</blueprint>

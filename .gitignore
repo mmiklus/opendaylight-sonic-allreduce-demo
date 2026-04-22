@@ -1,0 +1,53 @@
+# --- Python (sonic-gnmi-sim) ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments
+env/
+venv/
+.venv/
+
+# Generated gRPC/protobuf stubs (regenerate with compile_proto.sh)
+# Uncomment if you prefer not to commit generated code:
+# sonic-gnmi-sim/simulator/gnmi_pb2.py
+# sonic-gnmi-sim/simulator/gnmi_pb2_grpc.py
+
+# --- Java / Maven (sonic-odl-demo) ---
+target/
+*.class
+*.jar
+*.war
+dependency-reduced-pom.xml
+
+# --- OpenDaylight / Karaf runtime ---
+# Extracted Karaf distribution (binary, large)
+karaf-*/
+# Karaf runtime artifacts
+*.pid
+*.lock
+dump-*.zip
+dump-*.txt
+
+# --- IDE / tooling ---
+.vscode/
+.idea/
+*.iml
+.claude/
+.project
+.classpath
+.settings/
+
+# --- OS ---
+.DS_Store
+Thumbs.db
+
+# --- Logs & temp ---
+*.log
+*.tmp
+*.swp
+*~

@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SONiC AI Fabric — ODL gNMI Telemetry</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap');
+
+  :root {
+    --bg0: #0a0c10; --bg1: #10141c; --bg2: #161b26; --bg3: #1d2535;
+    --border: #252e42; --border2: #2e3a52;
+    --blue:   #4D9FFF; --green: #2DD4A0; --amber: #F5A623; --red: #FF5C5C;
+    --purple: #A78BFA; --cyan: #22D3EE;
+    --t0: #E2EAF8; --t1: #8A9BC0; --t2: #4A5878; --t3: #2a3348;
+    --mono: 'IBM Plex Mono', monospace;
+    --sans: 'IBM Plex Sans', system-ui, sans-serif;
+    --r: 6px;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body { background: var(--bg0); color: var(--t0); font-family: var(--sans);
+         font-size: 13px; line-height: 1.5; }
+  ::-webkit-scrollbar { width: 4px; } ::-webkit-scrollbar-track { background: var(--bg1); }
+  ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+
+  /* ── Header ── */
+  header {
+    background: var(--bg1); border-bottom: 1px solid var(--border);
+    padding: 0 20px; height: 48px;
+    display: flex; align-items: center; gap: 14px;
+  }
+  .logo {
+    font-family: var(--mono); font-size: 10px; font-weight: 500;
+    color: var(--blue); letter-spacing: 0.1em;
+    background: rgba(77,159,255,0.08); border: 1px solid rgba(77,159,255,0.2);
+    padding: 4px 8px; border-radius: 4px;
+  }
+  .title { font-size: 13px; font-weight: 500; color: var(--t0); flex: 1; }
+  .subtitle { font-size: 11px; color: var(--t2); font-family: var(--mono); }
+
+  .badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 10px; font-family: var(--mono); padding: 3px 9px;
+    border-radius: 4px; font-weight: 500;
+  }
+  .b-live   { background: rgba(45,212,160,0.1);  color: var(--green); border: 1px solid rgba(45,212,160,0.25); }
+  .b-ar     { background: rgba(245,166,35,0.1);  color: var(--amber); border: 1px solid rgba(245,166,35,0.25); }
+  .b-drain  { background: rgba(167,139,250,0.1); color: var(--purple);border: 1px solid rgba(167,139,250,0.25);}
+  .b-err    { background: rgba(255,92,92,0.1);   color: var(--red);   border: 1px solid rgba(255,92,92,0.25); }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .dot.pulse { animation: blink 1.4s ease infinite; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.25} }
+
+  /* ── Layout ── */
+  main { padding: 14px 20px; display: flex; flex-direction: column; gap: 12px; }
+
+  /* ── KPI grid ── */
+  .kpi-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 10px; }
+  .kpi {
+    background: var(--bg1); border: 1px solid var(--border);
+    border-radius: var(--r); padding: 12px 14px;
+    position: relative; overflow: hidden;
+    transition: border-color 0.3s;
+  }
+  .kpi::after {
+    content: ''; position: absolute; inset: 0;
+    background: linear-gradient(135deg, rgba(255,255,255,0.02) 0%, transparent 60%);
+    pointer-events: none;
+  }
+  .kpi-stripe { position: absolute; top:0; left:0; right:0; height:2px; border-radius:var(--r) var(--r) 0 0; }
+  .kpi-lbl { font-size: 10px; text-transform: uppercase; letter-spacing:.06em;
+             color: var(--t2); margin-bottom: 7px; }
+  .kpi-val { font-size: 28px; font-weight: 600; font-family: var(--mono); line-height: 1; }
+  .kpi-bar { height: 3px; background: var(--bg3); border-radius: 2px; margin: 8px 0 5px; overflow: hidden; }
+  .kpi-fill { height: 100%; border-radius: 2px; transition: width .4s ease, background .4s; }
+  .kpi-path { font-family: var(--mono); font-size: 9px; color: var(--t2);
+              white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .c-ok   { color: var(--green); }
+  .c-warn { color: var(--amber); }
+  .c-crit { color: var(--red); }
+  .f-ok   { background: var(--green); }
+  .f-warn { background: var(--amber); }
+  .f-crit { background: var(--red); }
+  .s-ok   { background: var(--green); }
+  .s-warn { background: var(--amber); }
+  .s-crit { background: var(--red); }
+
+  /* ── Charts ── */
+  .charts-grid { display: grid; grid-template-columns: 2.3fr 1fr; gap: 10px; }
+  .panel {
+    background: var(--bg1); border: 1px solid var(--border);
+    border-radius: var(--r); padding: 12px 14px;
+  }
+  .panel-hdr {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 10px;
+  }
+  .panel-title { font-size: 11px; font-weight: 600; text-transform: uppercase;
+                 letter-spacing: .06em; color: var(--t1); }
+  .legend { display: flex; gap: 12px; }
+  .leg { display: flex; align-items: center; gap: 5px;
+         font-size: 10px; font-family: var(--mono); color: var(--t2); }
+  .leg-line { width: 14px; height: 2px; border-radius: 1px; }
+
+  /* ── Phase bar ── */
+  .phase-wrap { margin-bottom: 10px; }
+  .phase-meta { display: flex; justify-content: space-between;
+                font-family: var(--mono); font-size: 10px; color: var(--t2); margin-bottom: 4px; }
+  .phase-track { height: 5px; background: var(--bg3); border-radius: 3px; overflow: hidden; }
+  .phase-fill  { height: 100%; border-radius: 3px;
+                 background: linear-gradient(90deg, var(--blue), var(--purple));
+                 transition: width .4s ease; }
+
+  /* ── Queue bars ── */
+  .q-list { display: flex; flex-direction: column; gap: 6px; }
+  .q-row { display: flex; align-items: center; gap: 8px; }
+  .q-name { font-family: var(--mono); font-size: 9px; color: var(--t2); width: 82px; flex-shrink: 0; }
+  .q-track { flex: 1; height: 9px; background: var(--bg3); border-radius: 3px; overflow: hidden; }
+  .q-bar { height: 100%; border-radius: 3px; transition: width .4s ease; }
+  .q-pct { font-family: var(--mono); font-size: 9px; color: var(--t1); width: 38px; text-align: right; }
+
+  /* ── Bottom row ── */
+  .bottom-grid { display: grid; grid-template-columns: 1.5fr 1fr; gap: 10px; }
+
+  /* ── Alerts ── */
+  .alert-list { display: flex; flex-direction: column; }
+  .alert-row {
+    display: flex; gap: 10px; align-items: flex-start;
+    padding: 9px 0; border-bottom: 1px solid var(--border);
+  }
+  .alert-row:last-child { border-bottom: none; }
+  .sev-badge {
+    font-family: var(--mono); font-size: 9px; font-weight: 600;
+    padding: 2px 7px; border-radius: 3px; white-space: nowrap; flex-shrink: 0;
+    letter-spacing: .04em;
+  }
+  .sev-ok   { background: rgba(45,212,160,0.1); color: var(--green); }
+  .sev-warn { background: rgba(245,166,35,0.1); color: var(--amber); }
+  .sev-crit { background: rgba(255,92,92,0.1);  color: var(--red);   }
+  .a-title { font-weight: 600; font-size: 12px; color: var(--t0); }
+  .a-desc  { font-size: 11px; color: var(--t1); margin-top: 2px; line-height: 1.45; }
+  .a-path  { display: inline-block; margin-top: 4px; font-family: var(--mono);
+             font-size: 9px; color: var(--t2); background: var(--bg3);
+             padding: 1px 6px; border-radius: 3px; }
+
+  /* ── Right column ── */
+  .right-col { display: flex; flex-direction: column; gap: 10px; }
+
+  /* ── Control panel ── */
+  .ctrl-row  { display: flex; gap: 6px; align-items: center; margin-bottom: 10px; }
+  .ctrl-label { font-size: 10px; color: var(--t2); text-transform: uppercase;
+                letter-spacing: .05em; margin-bottom: 4px; }
+  input[type=range] { flex: 1; accent-color: var(--blue); }
+  .range-row { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+  .range-val { font-family: var(--mono); font-size: 11px; color: var(--t0); width: 36px; }
+
+  .btn { border: none; border-radius: 4px; padding: 6px 14px; font-size: 11px;
+         font-weight: 600; cursor: pointer; transition: opacity .15s, transform .1s; }
+  .btn:hover { opacity: .85; }
+  .btn:active { transform: scale(.97); }
+  .btn-blue   { background: var(--blue);   color: #000; }
+  .btn-amber  { background: var(--amber);  color: #000; }
+  .btn-green  { background: var(--green);  color: #000; }
+  .btn-sm { padding: 4px 10px; font-size: 10px; }
+
+  /* ── Counters ── */
+  .ctr-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .ctr { background: var(--bg2); border: 1px solid var(--border);
+         border-radius: 5px; padding: 8px 10px; }
+  .ctr-l { font-size: 9px; color: var(--t2); text-transform: uppercase;
+           letter-spacing: .05em; margin-bottom: 3px; }
+  .ctr-v { font-family: var(--mono); font-size: 13px; font-weight: 500; color: var(--t0); }
+
+  /* ── ODL info bar ── */
+  .odl-bar {
+    background: var(--bg1); border: 1px solid var(--border);
+    border-radius: var(--r); padding: 8px 14px;
+    display: flex; gap: 20px; align-items: center; flex-wrap: wrap;
+  }
+  .odl-item { display: flex; flex-direction: column; gap: 1px; }
+  .odl-k { font-size: 9px; color: var(--t2); text-transform: uppercase; letter-spacing: .05em; }
+  .odl-v { font-family: var(--mono); font-size: 11px; color: var(--t0); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">ODL · gNMI</div>
+  <div>
+    <div class="title">SONiC AI Fabric — OpenDaylight gNMI Telemetry</div>
+    <div class="subtitle">SONiC gNMI southbound · ring-AllReduce traffic engine · OSGi/Karaf · :8181/sonic-demo</div>
+  </div>
+  <div id="phase-badge" class="badge b-live"><span class="dot pulse"></span>IDLE</div>
+  <div id="conn-badge"  class="badge b-err"><span class="dot"></span>connecting…</div>
+</header>
+
+<main>
+
+  <!-- ODL info bar -->
+  <div class="odl-bar" id="odl-bar">
+    <div class="odl-item"><div class="odl-k">ODL endpoint</div><div class="odl-v" id="odl-host">…</div></div>
+    <div class="odl-item"><div class="odl-k">gNMI target</div><div class="odl-v" id="odl-gnmi">…</div></div>
+    <div class="odl-item"><div class="odl-k">gNMI notifications</div><div class="odl-v" id="odl-notifs">0</div></div>
+    <div class="odl-item"><div class="odl-k">YANG paths</div><div class="odl-v" id="odl-paths">—</div></div>
+    <div class="odl-item"><div class="odl-k">History</div><div class="odl-v" id="odl-hist">—</div></div>
+  </div>
+
+  <!-- KPI row -->
+  <div class="kpi-grid">
+    <div class="kpi" id="kpi-bwm">
+      <div class="kpi-stripe s-ok" id="ks-bwm"></div>
+      <div class="kpi-lbl">Shared Buffer WM</div>
+      <div class="kpi-val c-ok" id="kv-bwm">—</div>
+      <div class="kpi-bar"><div class="kpi-fill f-ok" id="kf-bwm" style="width:0%"></div></div>
+      <div class="kpi-path">/sonic-buffer:…/BUFFER_POOL_TABLE/…/watermark_percent</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-stripe s-ok" id="ks-pfc"></div>
+      <div class="kpi-lbl">PFC Pause Rate</div>
+      <div class="kpi-val c-ok" id="kv-pfc">—</div>
+      <div class="kpi-bar"><div class="kpi-fill f-ok" id="kf-pfc" style="width:0%"></div></div>
+      <div class="kpi-path">/oc-qos:qos/pfc-watchdog/state/counters/pause-frames-per-second</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-stripe s-ok" id="ks-ecn"></div>
+      <div class="kpi-lbl">ECN Mark Rate</div>
+      <div class="kpi-val c-ok" id="kv-ecn">—</div>
+      <div class="kpi-bar"><div class="kpi-fill f-ok" id="kf-ecn" style="width:0%"></div></div>
+      <div class="kpi-path">/oc-qos:qos/interfaces/…/queue[name=Q4]/wred/state/ecn-mark-rate-percent</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-stripe s-ok" id="ks-util"></div>
+      <div class="kpi-lbl">Link Utilization</div>
+      <div class="kpi-val c-ok" id="kv-util">—</div>
+      <div class="kpi-bar"><div class="kpi-fill f-ok" id="kf-util" style="width:0%"></div></div>
+      <div class="kpi-path">/oc-if:interfaces/interface[name=Ethernet0]/state/utilization-percent</div>
+    </div>
+  </div>
+
+  <!-- Charts row -->
+  <div class="charts-grid">
+    <div class="panel">
+      <div class="panel-hdr">
+        <span class="panel-title">Buffer WM · ECN Rate · PFC ÷10</span>
+        <div class="legend">
+          <div class="leg"><div class="leg-line" style="background:var(--blue)"></div>Buffer WM %</div>
+          <div class="leg"><div class="leg-line" style="background:var(--green)"></div>ECN %</div>
+          <div class="leg"><div class="leg-line" style="background:var(--amber);opacity:.7"></div>PFC÷10 /s</div>
+        </div>
+      </div>
+      <div id="phase-wrap" style="display:none">
+        <div class="phase-wrap">
+          <div class="phase-meta">
+            <span id="phase-label">IDLE</span>
+            <span id="phase-pct">0%</span>
+          </div>
+          <div class="phase-track"><div class="phase-fill" id="phase-fill" style="width:0%"></div></div>
+        </div>
+      </div>
+      <div style="position:relative;height:160px"><canvas id="tsChart"></canvas></div>
+    </div>
+    <div class="panel">
+      <div class="panel-hdr">
+        <span class="panel-title">Queue Depths CoS 0–7</span>
+      </div>
+      <div class="q-list" id="q-list"></div>
+      <div style="margin-top:8px;font-size:9px;color:var(--t2)">
+        🟡 Q3 RoCE ctrl (CNP) &nbsp;·&nbsp; 🟠 Q4 RoCE data (RDMA writes)
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom row -->
+  <div class="bottom-grid">
+
+    <!-- Alerts -->
+    <div class="panel">
+      <div class="panel-hdr"><span class="panel-title">Alerts &amp; DCQCN Tuning Guidance</span></div>
+      <div class="alert-list" id="alerts"></div>
+    </div>
+
+    <!-- Right column -->
+    <div class="right-col">
+
+      <!-- Control -->
+      <div class="panel">
+        <div class="panel-hdr"><span class="panel-title">AllReduce Control</span></div>
+        <div class="ctrl-label">GPUs in collective</div>
+        <div class="range-row">
+          <input type="range" id="gpu-slider" min="2" max="256" value="8"
+                 oninput="document.getElementById('gpu-val').textContent=this.value">
+          <span class="range-val" id="gpu-val">8</span>
+        </div>
+        <div class="ctrl-label">Gradient tensor (GiB)</div>
+        <div class="range-row">
+          <input type="range" id="size-slider" min="0.5" max="64" value="4" step="0.5"
+                 oninput="document.getElementById('size-val').textContent=this.value+'G'">
+          <span class="range-val" id="size-val">4G</span>
+        </div>
+        <div class="ctrl-row" style="margin-top:8px">
+          <button class="btn btn-amber" onclick="triggerAllReduce()">⚡ Trigger AllReduce</button>
+          <button class="btn btn-sm" style="background:var(--bg3);color:var(--t1)"
+                  onclick="refreshStatus()">↻ Refresh</button>
+        </div>
+        <div style="margin-top:8px;font-size:10px;color:var(--t2)">
+          Trigger via ODL → gNMI Set → SONiC simulator
+        </div>
+      </div>
+
+      <!-- Counters -->
+      <div class="panel">
+        <div class="panel-hdr"><span class="panel-title">Fabric Counters</span></div>
+        <div class="ctr-grid">
+          <div class="ctr"><div class="ctr-l">RX bytes</div><div class="ctr-v" id="ctr-rx">—</div></div>
+          <div class="ctr"><div class="ctr-l">TX bytes</div><div class="ctr-v" id="ctr-tx">—</div></div>
+          <div class="ctr"><div class="ctr-l">PFC frames</div><div class="ctr-v" id="ctr-pfc">—</div></div>
+          <div class="ctr"><div class="ctr-l">ECN pkts</div><div class="ctr-v" id="ctr-ecn">—</div></div>
+          <div class="ctr"><div class="ctr-l">Drops</div><div class="ctr-v" id="ctr-drops">—</div></div>
+          <div class="ctr"><div class="ctr-l">AR Phase</div>
+            <div class="ctr-v" id="ctr-phase" style="font-size:10px">IDLE</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</main>
+
+<script>
+// ─── API base — same origin as the page (served by ODL Karaf Jetty) ────────
+const API = '/sonic-demo/api';
+
+// ─── Chart setup ─────────────────────────────────────────────────────────────
+const N = 60;
+const bwmH = Array(N).fill(0);
+const ecnH = Array(N).fill(0);
+const pfcH = Array(N).fill(0);
+
+const tsChart = new Chart(document.getElementById('tsChart'), {
+  type: 'line',
+  data: {
+    labels: Array(N).fill(''),
+    datasets: [
+      { data: [...bwmH], borderColor: '#4D9FFF', backgroundColor: 'rgba(77,159,255,0.07)',
+        yAxisID: 'y', tension: 0.4, borderWidth: 1.5, pointRadius: 0, fill: true },
+      { data: [...ecnH], borderColor: '#2DD4A0', backgroundColor: 'rgba(45,212,160,0.06)',
+        yAxisID: 'y', tension: 0.4, borderWidth: 1.5, pointRadius: 0, fill: true },
+      { data: [...pfcH], borderColor: 'rgba(245,166,35,0.6)', backgroundColor: 'transparent',
+        yAxisID: 'y', tension: 0.4, borderWidth: 1, pointRadius: 0, borderDash: [4, 3] },
+    ]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false, animation: false,
+    plugins: { legend: { display: false } },
+    scales: {
+      x: { display: false },
+      y: { min: 0, max: 100, position: 'left',
+           ticks: { font: { size: 9 }, color: '#4A5878', callback: v => v + '%' },
+           grid: { color: 'rgba(255,255,255,0.04)' }, border: { color: '#252e42' } }
+    }
+  }
+});
+
+// ─── Queue list setup ─────────────────────────────────────────────────────────
+const Q_NAMES  = ['Q0 best-effort','Q1 default','Q2 storage',
+                  'Q3 RoCE ctrl','Q4 RoCE data','Q5 net ctrl','Q6 mgmt','Q7 strict'];
+const Q_COLORS = ['#4B5563','#4B5563','#4B5563','#F5A623','#F97316','#4B5563','#374151','#374151'];
+
+(function buildQList() {
+  const wrap = document.getElementById('q-list');
+  wrap.innerHTML = Q_NAMES.map((name, i) => `
+    <div class="q-row">
+      <div class="q-name">${name}</div>
+      <div class="q-track"><div class="q-bar" id="qb-${i}" style="width:0%;background:${Q_COLORS[i]}"></div></div>
+      <div class="q-pct" id="qp-${i}">—</div>
+    </div>`).join('');
+})();
+
+// ─── Alert definitions ────────────────────────────────────────────────────────
+const ALERT_DEFS = [
+  { ok: (b,_p,_e,_u) => b > 65, sev: 'crit',
+    title: 'Buffer watermark critical',
+    desc:  'Shared buffer pool saturating. Lower ECN K-max to trigger DCQCN before tail-drop. Increase BUFFER_POOL allocation if headroom allows.',
+    path:  '/sonic-buffer:sonic-buffer/BUFFER_PROFILE_TABLE' },
+  { ok: (b,_p,_e,_u) => b > 28, sev: 'warn',
+    title: 'Buffer watermark elevated',
+    desc:  'AllReduce burst filling RoCE queues. Lower K-min. Target ECN onset at 20–30% of shared pool.',
+    path:  '/sonic-buffer:sonic-buffer/BUFFER_PROFILE_TABLE' },
+  { ok: (_b,p,_e,_u) => p > 120, sev: 'crit',
+    title: 'PFC pause storm risk',
+    desc:  'Very high PFC pause rate. Check for cyclic PFC dependency (deadlock). Verify PFC watchdog auto-recovery. Confirm DCQCN CNP feedback loop is functional.',
+    path:  '/oc-qos:qos/pfc-watchdog/state/counters' },
+  { ok: (_b,p,_e,_u) => p > 28, sev: 'warn',
+    title: 'PFC back-pressure active',
+    desc:  'HOL blocking developing on RoCE queues. Tune DCQCN Rn and Rai on RNIC via mlnx_qos / ethtool.',
+    path:  '/oc-qos:qos/pfc-watchdog/state/counters' },
+  { ok: (_b,_p,e,_u) => e > 22, sev: 'crit',
+    title: 'ECN marking rate very high',
+    desc:  'DCQCN marking heavily. Verify CNPs reach GPU senders. If CNPs missing: check CoS-to-DSCP QoS mapping in fabric.',
+    path:  '/oc-qos:qos/interfaces/interface/output/queues/queue/wred/config' },
+  { ok: (_b,_p,e,_u) => e > 9, sev: 'warn',
+    title: 'ECN congestion signal active',
+    desc:  'Expected during AllReduce ops. If persistent between iterations: lower K-min/K-max ratio or increase Q4 buffer weight.',
+    path:  '/oc-qos:qos/interfaces/interface/output/queues/queue/wred/config' },
+  { ok: (_b,_p,_e,u) => u > 87, sev: 'warn',
+    title: 'Link approaching saturation',
+    desc:  'Check ECMP load distribution. Flow hash imbalance → tune ecmp_hash_seed and ecmp_hash_algorithm in SONiC DEVICE_METADATA.',
+    path:  '/oc-netinst:network-instances/network-instance/afts/ipv4-unicast' },
+];
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+function cls(v, wt, ct) { return v >= ct ? 'crit' : v >= wt ? 'warn' : 'ok'; }
+
+function fmtBytes(b) {
+  if (b >= 1e12) return (b/1e12).toFixed(2) + 'T';
+  if (b >= 1e9)  return (b/1e9).toFixed(2)  + 'G';
+  if (b >= 1e6)  return (b/1e6).toFixed(2)  + 'M';
+  if (b >= 1e3)  return (b/1e3).toFixed(1)  + 'K';
+  return String(b);
+}
+
+// ─── UI update ────────────────────────────────────────────────────────────────
+function updateUI(snap) {
+  const { buffer_watermark_pct: bwm, pfc_pause_rate: pfc,
+          ecn_mark_rate_pct: ecn, link_util_pct: util,
+          queue_depths_pct: qdepths,
+          ar_phase: phase, ar_step: step, ar_total_steps: total,
+          rx_bytes_total: rx, tx_bytes_total: tx,
+          pfc_frames_total: pfcTot, ecn_marked_pkts_total: ecnTot,
+          drops_total: drops } = snap;
+
+  // KPI cards
+  setKpi('bwm',  bwm,  fmt1(bwm, '%'),  cls(bwm,28,65),  bwm);
+  setKpi('pfc',  pfc,  fmt0(pfc, '/s'), cls(pfc,28,120), Math.min(100, pfc / 5));
+  setKpi('ecn',  ecn,  fmt1(ecn, '%'),  cls(ecn,9,22),   Math.min(100, ecn * 2));
+  setKpi('util', util, fmt1(util,'%'),  cls(util,75,88), util);
+
+  // Time-series chart
+  bwmH.push(bwm); bwmH.shift();
+  ecnH.push(ecn); ecnH.shift();
+  pfcH.push(pfc / 10); pfcH.shift();
+  tsChart.data.datasets[0].data = [...bwmH];
+  tsChart.data.datasets[1].data = [...ecnH];
+  tsChart.data.datasets[2].data = [...pfcH];
+  tsChart.update('none');
+
+  // Queue bars
+  if (Array.isArray(qdepths)) {
+    qdepths.forEach((d, i) => {
+      const bar = document.getElementById('qb-' + i);
+      const pct = document.getElementById('qp-' + i);
+      if (bar) bar.style.width = Math.min(100, d) + '%';
+      if (pct) pct.textContent = d.toFixed(1) + '%';
+    });
+  }
+
+  // Phase badge + progress
+  const badge = document.getElementById('phase-badge');
+  const wrap  = document.getElementById('phase-wrap');
+  if (phase === 'IDLE') {
+    badge.className = 'badge b-live';
+    badge.innerHTML = '<span class="dot pulse"></span>IDLE';
+    wrap.style.display = 'none';
+  } else if (phase === 'DRAIN') {
+    badge.className = 'badge b-drain';
+    badge.innerHTML = '<span class="dot"></span>DRAIN';
+    wrap.style.display = 'block';
+  } else {
+    badge.className = 'badge b-ar';
+    badge.innerHTML = `<span class="dot pulse"></span>${phase.replace('_',' ')}`;
+    wrap.style.display = 'block';
+  }
+  if (total > 0) {
+    const pct = Math.round(step / total * 100);
+    document.getElementById('phase-fill').style.width  = pct + '%';
+    document.getElementById('phase-label').textContent = `${phase.replace('_',' ')}  ${step}/${total}`;
+    document.getElementById('phase-pct').textContent   = pct + '%';
+  }
+
+  // Counters
+  document.getElementById('ctr-rx').textContent    = fmtBytes(rx) + 'B';
+  document.getElementById('ctr-tx').textContent    = fmtBytes(tx) + 'B';
+  document.getElementById('ctr-pfc').textContent   = fmtBytes(pfcTot);
+  document.getElementById('ctr-ecn').textContent   = fmtBytes(ecnTot);
+  document.getElementById('ctr-drops').textContent = fmtBytes(drops);
+  document.getElementById('ctr-phase').textContent = phase;
+
+  // Alerts
+  renderAlerts(bwm, pfc, ecn, util);
+}
+
+function setKpi(id, raw, text, level, fillPct) {
+  document.getElementById('kv-' + id).textContent  = text;
+  document.getElementById('kv-' + id).className    = 'kpi-val c-' + level;
+  document.getElementById('kf-' + id).style.width  = Math.min(100, fillPct) + '%';
+  document.getElementById('kf-' + id).className    = 'kpi-fill f-' + level;
+  document.getElementById('ks-' + id).className    = 'kpi-stripe s-' + level;
+}
+
+function fmt1(v, u) { return v.toFixed(1) + u; }
+function fmt0(v, u) { return Math.round(v)  + u; }
+
+function renderAlerts(bwm, pfc, ecn, util) {
+  const active = ALERT_DEFS.filter(a => a.ok(bwm, pfc, ecn, util));
+  const el = document.getElementById('alerts');
+  if (!active.length) {
+    el.innerHTML = `
+      <div class="alert-row">
+        <span class="sev-badge sev-ok">OK</span>
+        <div>
+          <div class="a-title">All metrics nominal</div>
+          <div class="a-desc">Fabric healthy · DCQCN responsive · RoCEv2 lossless delivery nominal</div>
+        </div>
+      </div>`;
+    return;
+  }
+  el.innerHTML = active.map(a => `
+    <div class="alert-row">
+      <span class="sev-badge sev-${a.sev}">${a.sev.toUpperCase()}</span>
+      <div>
+        <div class="a-title">${a.title}</div>
+        <div class="a-desc">${a.desc}</div>
+        <span class="a-path">${a.path}</span>
+      </div>
+    </div>`).join('');
+}
+
+// ─── API calls ────────────────────────────────────────────────────────────────
+async function fetchJSON(url, opts) {
+  const ctrl = new AbortController();
+  const tid  = setTimeout(() => ctrl.abort(), 3000);
+  try {
+    const r = await fetch(url, { ...opts, signal: ctrl.signal });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return await r.json();
+  } finally {
+    clearTimeout(tid);
+  }
+}
+
+async function tick() {
+  try {
+    const snap = await fetchJSON(API + '/snapshot');
+    updateUI(snap);
+    // Mark connected
+    const cb = document.getElementById('conn-badge');
+    cb.className = 'badge b-live';
+    cb.innerHTML = '<span class="dot"></span>ODL connected';
+  } catch(e) {
+    const cb = document.getElementById('conn-badge');
+    cb.className = 'badge b-err';
+    cb.innerHTML = '<span class="dot pulse"></span>waiting for data…';
+  }
+}
+
+async function refreshStatus() {
+  try {
+    const s = await fetchJSON(API + '/status');
+    document.getElementById('odl-host').textContent   = window.location.host;
+    document.getElementById('odl-gnmi').textContent   = s.gnmiHost + ':' + s.gnmiPort;
+    document.getElementById('odl-notifs').textContent = s.totalNotifications.toLocaleString();
+    document.getElementById('odl-hist').textContent   = s.historySize + ' snapshots';
+    document.getElementById('odl-paths').textContent  = '—';
+    // Also load path count
+    fetchJSON(API + '/paths').then(p => {
+      document.getElementById('odl-paths').textContent = p.count + ' YANG leaves';
+    }).catch(() => {});
+  } catch(e) {}
+}
+
+async function triggerAllReduce() {
+  const gpus   = parseInt(document.getElementById('gpu-slider').value);
+  const dataGb = parseFloat(document.getElementById('size-slider').value);
+  try {
+    const r = await fetchJSON(API + '/allreduce/trigger', {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ num_gpus: gpus, data_size_gb: dataGb }),
+    });
+    console.log('AllReduce triggered:', r);
+  } catch(e) {
+    console.error('AllReduce trigger failed:', e);
+  }
+}
+
+// ─── Boot ─────────────────────────────────────────────────────────────────────
+renderAlerts(0, 0, 0, 0);   // initial OK state
+refreshStatus();
+tick();
+setInterval(tick,          600);
+setInterval(refreshStatus, 5000);
+</script>
+</body>
+</html>

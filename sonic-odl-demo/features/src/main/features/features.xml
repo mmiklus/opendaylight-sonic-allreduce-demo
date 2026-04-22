@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  features.xml – Karaf feature descriptor for the SONiC ODL gNMI Demo.
+
+  Installation from Karaf console:
+    karaf@root> feature:repo-add mvn:org.opendaylight.demo/sonic-odl-demo-features/1.0.0-SNAPSHOT/xml/features
+    karaf@root> feature:install sonic-odl-gnmi-demo
+
+  Or using the .kar file (place in $KARAF_HOME/deploy/):
+    cp sonic-odl-demo-features-1.0.0-SNAPSHOT.kar $KARAF_HOME/deploy/
+
+  After installation, open:
+    http://localhost:8181/sonic-demo/
+-->
+<features xmlns="http://karaf.apache.org/xmlns/features/v1.6.0"
+          name="sonic-odl-gnmi-demo">
+
+  <feature name="sonic-odl-gnmi-demo"
+           version="1.0.0.SNAPSHOT"
+           install="auto"
+           description="SONiC AI-Fabric gNMI telemetry demo served from ODL/Karaf">
+
+    <!--
+      Prerequisites — these features ship with Apache Karaf 4.4.x and
+      OpenDaylight Potassium (2023.09) / Scandium (2024.03).
+      They provide OSGi HttpService (pax-web/Jetty) and Blueprint container.
+    -->
+    <feature>aries-blueprint</feature>
+    <!-- pax-web-http-whiteboard includes pax-web-http + pax-web-whiteboard.
+         The whiteboard extractor (pax-web-whiteboard) is required so that
+         servlets registered as OSGi services with
+         osgi.http.whiteboard.servlet.pattern are picked up by pax-web 8.x. -->
+    <feature>pax-web-http-whiteboard</feature>
+
+    <!--
+      The main demo bundle.
+      ODL gnmi-proto, gnmi-connector, grpc-netty, protobuf, and jackson are
+      embedded inside the bundle jar (see maven-bundle-plugin Embed-Dependency
+      configuration) so no additional wrapping is needed here.
+    -->
+    <bundle>
+      mvn:org.opendaylight.demo/sonic-odl-demo-bundle/1.0.0-SNAPSHOT
+    </bundle>
+
+  </feature>
+
+  <!--
+    Optional: install everything needed for a vanilla Apache Karaf 4.4.x
+    that doesn't already have pax-web running.
+  -->
+  <feature name="sonic-odl-gnmi-demo-full"
+           version="1.0.0.SNAPSHOT"
+           description="SONiC gNMI demo with full pax-web stack included">
+    <feature>sonic-odl-gnmi-demo</feature>
+    <feature>pax-web-http-whiteboard</feature>
+  </feature>
+
+</features>

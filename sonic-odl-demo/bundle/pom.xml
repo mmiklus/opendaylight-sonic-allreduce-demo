@@ -1,0 +1,203 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0
+             https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>org.opendaylight.demo</groupId>
+    <artifactId>sonic-odl-demo</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>sonic-odl-demo-bundle</artifactId>
+  <packaging>bundle</packaging>
+  <name>SONiC ODL gNMI Demo — Bundle</name>
+
+  <dependencies>
+
+    <!-- ODL gNMI library (embedded — proto stubs + connector) -->
+    <dependency>
+      <groupId>org.opendaylight.gnmi</groupId>
+      <artifactId>gnmi-proto</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.opendaylight.gnmi</groupId>
+      <artifactId>gnmi-connector</artifactId>
+    </dependency>
+
+    <!-- gRPC stack (embedded — Karaf doesn't have these out of the box) -->
+    <dependency>
+      <groupId>io.grpc</groupId>
+      <artifactId>grpc-netty</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.grpc</groupId>
+      <artifactId>grpc-api</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.grpc</groupId>
+      <artifactId>grpc-protobuf</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.grpc</groupId>
+      <artifactId>grpc-stub</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.google.protobuf</groupId>
+      <artifactId>protobuf-java</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.google.guava</groupId>
+      <artifactId>guava</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>javax.annotation</groupId>
+      <artifactId>javax.annotation-api</artifactId>
+    </dependency>
+
+    <!-- Jackson (embedded) -->
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+    </dependency>
+
+    <!-- Provided by Karaf container -->
+    <dependency>
+      <groupId>org.osgi</groupId>
+      <artifactId>osgi.core</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.osgi</groupId>
+      <artifactId>org.osgi.service.blueprint</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>javax.servlet</groupId>
+      <artifactId>javax.servlet-api</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.osgi</groupId>
+      <artifactId>org.osgi.service.http</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-api</artifactId>
+      <scope>provided</scope>
+    </dependency>
+
+  </dependencies>
+
+  <build>
+    <plugins>
+
+      <!-- 1. Build OSGi bundle, embedding gRPC + protobuf + gnmi-connector + jackson -->
+      <plugin>
+        <groupId>org.apache.felix</groupId>
+        <artifactId>maven-bundle-plugin</artifactId>
+        <configuration>
+          <instructions>
+            <Bundle-SymbolicName>org.opendaylight.demo.sonic-odl-demo</Bundle-SymbolicName>
+            <Bundle-Name>SONiC ODL gNMI Telemetry Demo</Bundle-Name>
+            <Bundle-Version>${project.version}</Bundle-Version>
+            <Bundle-Description>
+              Connects to SONiC gNMI simulator, collects AI-fabric telemetry,
+              and serves a live dashboard via ODL Karaf HTTP.
+            </Bundle-Description>
+
+            <!--
+              Inline ALL compile-scope dependencies directly into the bundle.
+              Nested JARs don't work because Eclipse Equinox can't resolve
+              anonymous inner classes from nested JARs.
+              Inlining extracts all .class files so OSGi classloader finds them.
+              Merged META-INF/services files for gRPC ServiceLoader are provided
+              manually in src/main/resources/META-INF/services/.
+              Dependencies include: ODL gnmi-proto, gnmi-connector, gRPC, protobuf, jackson.
+            -->
+            <Embed-Dependency>*;scope=compile|runtime;type=jar;inline=true</Embed-Dependency>
+            <Embed-Transitive>true</Embed-Transitive>
+
+            <!-- Packages exported to other bundles (only our code, not inlined deps) -->
+            <Export-Package>
+              org.opendaylight.demo.sonic.telemetry,
+              org.opendaylight.demo.sonic.gnmi
+            </Export-Package>
+            <Private-Package>
+              gnmi.*,
+              io.grpc.*,
+              io.netty.*,
+              io.perfmark.*,
+              com.google.*,
+              com.fasterxml.*,
+              org.opendaylight.gnmi.*,
+              org.apache.commons.*,
+              javax.annotation.*,
+              org.codehaus.*,
+              org.checkerframework.*,
+              org.opendaylight.demo.sonic.web
+            </Private-Package>
+
+            <!-- Only import packages we know exist in the OSGi container.
+                 Everything else (grpc internals, JDK-private, Android) is excluded
+                 because those classes are already inlined in this bundle. -->
+            <Import-Package>
+              javax.servlet.*;version="[4.0,5)",
+              org.slf4j.*;version="[2.0,3)",
+              org.osgi.framework.*,
+              !android.*,
+              !com.aayushatharva.*,
+              !com.bea.*,
+              !com.google.appengine.*,
+              !com.jcraft.*,
+              !com.ning.*,
+              !com.oracle.*,
+              !eclipse.collections.*,
+              !io.netty.*,
+              !javassist.*,
+              !net.jpountz.*,
+              !org.apache.tomcat.*,
+              !org.bouncycastle.*,
+              !org.conscrypt.*,
+              !org.eclipse.jetty.*,
+              !org.jboss.*,
+              !reactor.*,
+              !sun.*,
+              !com.sun.*,
+              *;resolution:=optional
+            </Import-Package>
+
+            <!-- Blueprint container will scan OSGI-INF/blueprint/ -->
+            <Bundle-Blueprint>OSGI-INF/blueprint/sonic-demo.xml</Bundle-Blueprint>
+
+            <!-- Expose web resources under /web/ in the bundle jar -->
+            <Include-Resource>
+              {maven-resources},
+              web=src/main/resources/web
+            </Include-Resource>
+          </instructions>
+        </configuration>
+      </plugin>
+
+      <!-- 3. Include the web directory in the final jar -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-resources-plugin</artifactId>
+        <version>3.3.1</version>
+        <configuration>
+          <resources>
+            <resource>
+              <directory>src/main/resources</directory>
+              <filtering>false</filtering>
+            </resource>
+          </resources>
+        </configuration>
+      </plugin>
+
+    </plugins>
+  </build>
+
+</project>

@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0
+             https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>org.opendaylight.demo</groupId>
+    <artifactId>sonic-odl-demo</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>sonic-odl-demo-features</artifactId>
+  <packaging>kar</packaging>
+  <name>SONiC ODL gNMI Demo — Karaf Feature</name>
+
+  <dependencies>
+    <dependency>
+      <groupId>org.opendaylight.demo</groupId>
+      <artifactId>sonic-odl-demo-bundle</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.karaf.tooling</groupId>
+        <artifactId>karaf-maven-plugin</artifactId>
+        <extensions>true</extensions>
+        <executions>
+          <!-- Skip auto-generation and verify; we supply our own features.xml -->
+          <execution>
+            <id>default-features-generate-descriptor</id>
+            <phase>none</phase>
+          </execution>
+          <execution>
+            <id>default-verify</id>
+            <phase>none</phase>
+          </execution>
+          <!-- Package the KAR using our hand-written features.xml directly -->
+          <execution>
+            <id>default-kar</id>
+            <goals><goal>kar</goal></goals>
+            <configuration>
+              <featuresFile>${project.basedir}/src/main/features/features.xml</featuresFile>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+
+</project>
