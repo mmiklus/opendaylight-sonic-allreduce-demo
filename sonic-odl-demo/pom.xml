@@ -44,7 +44,7 @@
     <servlet.api.version>4.0.1</servlet.api.version>
 
     <!-- Jackson (JSON serialisation) -->
-    <jackson.version>2.16.1</jackson.version>
+    <jackson.version>2.22.0</jackson.version>
 
     <!-- Maven plugins -->
     <bundle.plugin.version>5.1.9</bundle.plugin.version>
